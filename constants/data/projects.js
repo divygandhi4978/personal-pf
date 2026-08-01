@@ -9,8 +9,25 @@ import vapro_powerbi from "../images/vapro_powerbi.gif";
 import finsight from "../images/finsight.jpg";
 import inv from "../images/finsight.gif";
 import vapro_agent from "../images/vapro_agent.png";
+import momentum_nav_dashboard from "../images/momentum_nav.gif";
 
 const list = [
+  {
+    head: "Momentum Analytics — Dashboard",
+    data: "An analytics dashboard for the NIFTY 200 Momentum 30 Index Fund, built on live AMFI NAV data. Computes rolling returns, drawdown analysis, SIP XIRR, and risk-adjusted metrics — all auto-updating as new NAV data lands.",
+    source: "https://github.com/divygandhi4978/signal_forge", // TODO: replace with actual repo URL
+    preview: "https://signal-forge.streamlit.app/", // TODO: add live demo URL if deployed (e.g. Streamlit Cloud link)
+
+    img: momentum_nav_dashboard, // TODO: replace with your actual image import
+
+    skills: [
+      "Python",
+      "Streamlit",
+      "Data Analytics",
+      "Time Series Analysis",
+      "Data Visualization"
+    ],
+  },
   {
     head: "VaproShine",
     data: "A mobile steam-cleaning booking platform with live job tracking and dashboards to monitor revenue, customers, and operational performance.",
