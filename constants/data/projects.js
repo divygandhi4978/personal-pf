@@ -9,7 +9,7 @@ import vapro_powerbi from "../images/vapro_powerbi.gif";
 import finsight from "../images/finsight.jpg";
 import inv from "../images/finsight.gif";
 import vapro_agent from "../images/vapro_agent.png";
-import momentum_nav_dashboard from "../images/momentum_nav.gif";
+import momentum_nav_dashboard from "../images/momentum_nav.png";
 
 const list = [
   {
