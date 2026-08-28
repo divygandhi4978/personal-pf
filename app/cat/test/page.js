@@ -1,5 +1,18 @@
 "use client";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
+
+// Small inline icons so this component has zero extra dependencies.
+const CheckIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="20 6 9 17 4 12" />
+  </svg>
+);
+const LockIcon = () => (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="11" width="18" height="11" rx="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </svg>
+);
 
 const scheduleData = [
   {
@@ -111,127 +124,271 @@ const scheduleData = [
   }
 ];
 
-const getTypeStyles = (type, isToday) => {
+// Types the user actually "completes" with a checkbox. Proctored windows,
+// rest days, and the exam itself are informational, not checkable.
+const CHECKABLE_TYPES = new Set(["takehome", "va", "dilr", "quant", "pastcat"]);
+
+const ACCENT = {
+  takehome: "#42a5f5",
+  proctored: "#ffb74d",
+  pastcat: "#81c784",
+  va: "#4dd0e1",
+  dilr: "#aed581",
+  quant: "#ffb74d",
+  rest: "#9ca3af",
+  exam: "#f87171"
+};
+
+const getTypeStyles = (type, isToday, isLocked) => {
   const base = "border-l-[4px] pl-4 py-3 pr-4 rounded-r-lg transition-colors duration-200 flex flex-col md:flex-row md:items-center md:justify-between gap-1 md:gap-4 ";
-  
+
   if (isToday) {
     return base + "bg-yellow-400/20 border-yellow-400 shadow-[inset_4px_0_0_0_#facc15,0_0_15px_rgba(250,204,21,0.2)]";
   }
 
+  let styles;
   switch (type) {
-    case "takehome": return base + "bg-[#42a5f5]/10 border-[#42a5f5]/50 text-white hover:bg-[#42a5f5]/20";
-    case "proctored": return base + "bg-[#ffb74d]/10 border-[#ffb74d]/80 text-[#ffb74d] font-semibold hover:bg-[#ffb74d]/20";
-    case "pastcat": return base + "bg-[#81c784]/10 border-[#81c784]/80 text-[#81c784] font-semibold hover:bg-[#81c784]/20";
-    case "va": return base + "bg-[#4dd0e1]/5 border-[#4dd0e1]/40 text-gray-300 hover:bg-[#4dd0e1]/10";
-    case "dilr": return base + "bg-[#aed581]/5 border-[#aed581]/40 text-gray-300 hover:bg-[#aed581]/10";
-    case "quant": return base + "bg-[#ffb74d]/5 border-[#ffb74d]/40 text-gray-300 hover:bg-[#ffb74d]/10";
-    case "rest": return base + "bg-white/5 border-white/20 text-gray-400 italic hover:bg-white/10";
-    case "exam": return base + "bg-red-500/20 border-red-500 text-red-300 font-bold text-lg md:text-xl py-6 hover:bg-red-500/30 text-center md:justify-center";
-    default: return base + "bg-white/5 border-white/20";
+    case "takehome": styles = base + "bg-[#42a5f5]/10 border-[#42a5f5]/50 text-white hover:bg-[#42a5f5]/20"; break;
+    case "proctored": styles = base + "bg-[#ffb74d]/10 border-[#ffb74d]/80 text-[#ffb74d] font-semibold hover:bg-[#ffb74d]/20"; break;
+    case "pastcat": styles = base + "bg-[#81c784]/10 border-[#81c784]/80 text-[#81c784] font-semibold hover:bg-[#81c784]/20"; break;
+    case "va": styles = base + "bg-[#4dd0e1]/5 border-[#4dd0e1]/40 text-gray-300 hover:bg-[#4dd0e1]/10"; break;
+    case "dilr": styles = base + "bg-[#aed581]/5 border-[#aed581]/40 text-gray-300 hover:bg-[#aed581]/10"; break;
+    case "quant": styles = base + "bg-[#ffb74d]/5 border-[#ffb74d]/40 text-gray-300 hover:bg-[#ffb74d]/10"; break;
+    case "rest": styles = base + "bg-white/5 border-white/20 text-gray-400 italic hover:bg-white/10"; break;
+    case "exam": styles = base + "bg-red-500/20 border-red-500 text-red-300 font-bold text-lg md:text-xl py-6 hover:bg-red-500/30 text-center md:justify-center"; break;
+    default: styles = base + "bg-white/5 border-white/20";
   }
+
+  if (isLocked) {
+    styles += " opacity-50 saturate-50";
+  }
+
+  return styles;
 };
+
+const STORAGE_KEY = "simcat-completed-items";
 
 const SimcatCatchupPlan = () => {
   const [todayStr, setTodayStr] = useState("");
   const [scrollTargetStr, setScrollTargetStr] = useState("");
+  const [completed, setCompleted] = useState(new Set());
+  const [storageReady, setStorageReady] = useState(false);
+  const [lockedNoticeKey, setLockedNoticeKey] = useState(null);
   const targetRowRef = useRef(null);
+  const noticeTimeoutRef = useRef(null);
+
+  // Build a flat, chronological list of every checkable item's unique key,
+  // used purely to determine "is the previous sectional done yet".
+  const checkableOrder = useMemo(() => {
+    const order = [];
+    scheduleData.forEach((monthBlock, mIdx) => {
+      monthBlock.items.forEach((item, iIdx) => {
+        if (CHECKABLE_TYPES.has(item.type)) {
+          order.push(`${mIdx}-${iIdx}`);
+        }
+      });
+    });
+    return order;
+  }, []);
+
+  // Load saved progress once, from this browser's own localStorage.
+  // Guarded for SSR: on the server (and on first client render before
+  // hydration) `window` isn't available, so this only runs client-side.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setCompleted(new Set(parsed));
+        }
+      }
+    } catch (err) {
+      // No saved progress yet, or corrupted/blocked storage — start fresh.
+    } finally {
+      setStorageReady(true);
+    }
+  }, []);
+
+  // Persist progress whenever it changes (after the initial load completes,
+  // so we never overwrite saved data with an empty set on first render).
+  useEffect(() => {
+    if (!storageReady || typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(completed)));
+    } catch (err) {
+      // e.g. storage full or blocked (private browsing) — fail silently.
+      console.error("Could not save progress:", err);
+    }
+  }, [completed, storageReady]);
 
   useEffect(() => {
-    // 1. Get local device date in YYYY-MM-DD format
     const today = new Date();
     const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
+    const mm = String(today.getMonth() + 1).padStart(2, "0");
+    const dd = String(today.getDate()).padStart(2, "0");
     const currentStr = `${yyyy}-${mm}-${dd}`;
-    
+
     setTodayStr(currentStr);
 
-    // 2. Find the exact NEXT date to scroll to (whether it is today or in the future)
     let foundNextTarget = null;
-    
     for (const monthBlock of scheduleData) {
       for (const item of monthBlock.items) {
-        // Handle both single string dates and array of dates (like the Rest periods)
         const itemDates = Array.isArray(item.date) ? item.date : [item.date];
-        
         for (const d of itemDates) {
           if (d >= currentStr) {
             foundNextTarget = d;
             break;
           }
         }
-        if (foundNextTarget) break; // Break out of items loop
+        if (foundNextTarget) break;
       }
-      if (foundNextTarget) break; // Break out of months loop
+      if (foundNextTarget) break;
     }
-    
-    // Set the state so the render phase can attach the ref
     setScrollTargetStr(foundNextTarget);
   }, []);
 
   useEffect(() => {
-    // 3. Auto-scroll once the target string state is populated and ref is attached
     if (scrollTargetStr && targetRowRef.current) {
       setTimeout(() => {
-        targetRowRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        targetRowRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 800);
     }
   }, [scrollTargetStr]);
+
+  const isUnlocked = (key) => {
+    const idx = checkableOrder.indexOf(key);
+    if (idx <= 0) return true; // first checkable item, or not a checkable item at all
+    const prevKey = checkableOrder[idx - 1];
+    return completed.has(prevKey);
+  };
+
+  const showLockedNotice = (key) => {
+    setLockedNoticeKey(key);
+    if (noticeTimeoutRef.current) clearTimeout(noticeTimeoutRef.current);
+    noticeTimeoutRef.current = setTimeout(() => setLockedNoticeKey(null), 2200);
+  };
+
+  const toggleComplete = (key) => {
+    if (!isUnlocked(key)) {
+      showLockedNotice(key);
+      return;
+    }
+    setCompleted((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const totalCheckable = checkableOrder.length;
+  const totalDone = checkableOrder.filter((k) => completed.has(k)).length;
 
   return (
     <section className="py-28 bg-black text-white min-h-screen">
       <div className="max-w-6xl mx-auto px-6">
 
-      
+        <div className="mb-10 flex items-center justify-between">
+          <div>
+            <p className="text-xs uppercase tracking-widest text-white/40 mb-1">Progress</p>
+            <p className="text-2xl font-bold text-[#562e66]">
+              {totalDone} / {totalCheckable} sectionals complete
+            </p>
+          </div>
+          <div className="w-40 h-2 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full bg-[#562e66] transition-all duration-500"
+              style={{ width: totalCheckable ? `${(totalDone / totalCheckable) * 100}%` : "0%" }}
+            />
+          </div>
+        </div>
 
         {/* SCHEDULE GRID */}
         <div className="space-y-16">
-          {scheduleData.map((monthBlock, index) => (
-            <div key={index} className="bg-[#0a0a0a] border border-white/10 rounded-[2rem] p-6 md:p-10">
-              
+          {scheduleData.map((monthBlock, mIdx) => (
+            <div key={mIdx} className="bg-[#0a0a0a] border border-white/10 rounded-[2rem] p-6 md:p-10">
+
               <h3 className="text-2xl font-bold mb-8 text-[#562e66] border-b border-[#562e66]/30 pb-4 inline-block">
                 {monthBlock.month}
               </h3>
 
               <div className="flex flex-col gap-3">
-                {monthBlock.items.map((item, idx) => {
-                  
-                  // Check if this item is exactly today (for the yellow UI highlight)
-                  const isHighlightedToday = Array.isArray(item.date) 
-                    ? item.date.includes(todayStr) 
+                {monthBlock.items.map((item, iIdx) => {
+                  const key = `${mIdx}-${iIdx}`;
+                  const isCheckable = CHECKABLE_TYPES.has(item.type);
+                  const isDone = completed.has(key);
+                  const unlocked = !isCheckable || isUnlocked(key);
+
+                  const isHighlightedToday = Array.isArray(item.date)
+                    ? item.date.includes(todayStr)
                     : item.date === todayStr;
 
-                  // Check if this item is the designated scroll target (>= today)
                   const isScrollTarget = Array.isArray(item.date)
                     ? item.date.includes(scrollTargetStr)
                     : item.date === scrollTargetStr;
 
+                  const accent = ACCENT[item.type] || "#9ca3af";
+
                   return (
-                    <div 
-                      key={idx} 
-                      // Attach ref only to the first upcoming target
+                    <div
+                      key={iIdx}
                       ref={isScrollTarget ? targetRowRef : null}
-                      className={getTypeStyles(item.type, isHighlightedToday)}
+                      className={getTypeStyles(item.type, isHighlightedToday, isCheckable && !unlocked)}
                     >
                       {item.type !== "exam" && (
                         <div className="w-[140px] flex-shrink-0 text-sm md:text-base opacity-70 font-mono">
                           {item.display}
                         </div>
                       )}
-                      
-                      <div className="flex-grow flex items-center justify-between">
-                        <span>{item.task}</span>
-                        {isHighlightedToday && (
-                          <span className="ml-4 bg-yellow-400 text-black text-[10px] md:text-xs font-bold px-2 py-1 rounded-sm tracking-widest animate-pulse uppercase">
-                            Target Today
-                          </span>
-                        )}
-                        {/* Optional subtle marker if the scroll target is in the future */}
-                        {!isHighlightedToday && isScrollTarget && todayStr < scrollTargetStr && (
-                          <span className="ml-4 bg-gray-600 text-white text-[10px] md:text-xs font-bold px-2 py-1 rounded-sm tracking-widest uppercase opacity-80">
-                            Upcoming
-                          </span>
-                        )}
+
+                      <div className="flex-grow flex items-center justify-between gap-3">
+                        <span className={isCheckable && isDone ? "line-through decoration-2 opacity-60" : ""}>
+                          {item.task}
+                        </span>
+
+                        <div className="flex items-center gap-2 flex-shrink-0 relative">
+                          {isHighlightedToday && (
+                            <span className="bg-yellow-400 text-black text-[10px] md:text-xs font-bold px-2 py-1 rounded-sm tracking-widest animate-pulse uppercase">
+                              Target Today
+                            </span>
+                          )}
+                          {!isHighlightedToday && isScrollTarget && todayStr < scrollTargetStr && (
+                            <span className="bg-gray-600 text-white text-[10px] md:text-xs font-bold px-2 py-1 rounded-sm tracking-widest uppercase opacity-80">
+                              Upcoming
+                            </span>
+                          )}
+
+                          {isCheckable && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => toggleComplete(key)}
+                                aria-pressed={isDone}
+                                aria-label={isDone ? "Mark as not complete" : "Mark as complete"}
+                                className="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all duration-150 flex-shrink-0"
+                                style={{
+                                  borderColor: unlocked ? accent : "#4b5563",
+                                  backgroundColor: isDone ? accent : "transparent",
+                                  cursor: unlocked ? "pointer" : "not-allowed"
+                                }}
+                              >
+                                {isDone && <CheckIcon />}
+                                {!isDone && !unlocked && <LockIcon />}
+                              </button>
+
+                              {lockedNoticeKey === key && (
+                                <div className="absolute right-0 top-8 z-10 whitespace-nowrap bg-[#1a1a1a] border border-white/20 text-xs text-gray-200 px-3 py-1.5 rounded-md shadow-lg">
+                                  Complete the previous sectional first
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
