@@ -8,6 +8,7 @@ import DailyQuoteSection from "@/components/cat/Quotes"
 import CatGrowthCurve from "@/components/cat/GrowthCurve";
 import CATScoreHistory from "./CatScore";
 import CATPatternFrequency from "./TopicsFAQ";
+import SNAPScoreHistory from "./Snap";
 
 const CatPrimaryMission = () => {
 
@@ -537,8 +538,11 @@ const CatPrimaryMission = () => {
 
             <MotivationVideoPopup />
 
+            <SNAPScoreHistory />
+
             <CATScoreHistory />
-            <CATPatternFrequency/>
+
+            <CATPatternFrequency />
 
 
             <section className="relative bg-black border-t border-white/10 py-24 overflow-hidden">
