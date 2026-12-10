@@ -3,33 +3,91 @@
 
 import { useState } from "react";
 
-const SNAP_DATA = {
-  2025: {
-    held: "SNAP 2025 Expected Score Mapping",
-    note: "Expected percentile mapping • Out of 60 marks",
-    rows: [
-      { raw: 45, percentile: 99.82 },
-      { raw: 44, percentile: 99.66 },
-      { raw: 43, percentile: 99.48 },
-      { raw: 42, percentile: 99.19 },
-      { raw: 41, percentile: 98.77 },
-      { raw: 40, percentile: 98.25 },
-      { raw: 39, percentile: 97.48 },
-      { raw: 38, percentile: 96.55 },
-      { raw: 37, percentile: 95.40 },
-      { raw: 36, percentile: 94.00 },
-      { raw: 35, percentile: 92.26 },
-      { raw: 34, percentile: 90.22 },
-      { raw: 33, percentile: 87.91 },
-      { raw: 32, percentile: 85.17 },
-    ],
+const SCORE_DATA = {
+  SNAP: {
+    2025: {
+      held: "SNAP 2025 Expected Score Mapping",
+      note: "Expected percentile mapping • Out of 60 marks",
+      maxMarks: "60",
+      rows: [
+        { raw: 45, percentile: 99.82 },
+        { raw: 44, percentile: 99.66 },
+        { raw: 43, percentile: 99.48 },
+        { raw: 42, percentile: 99.19 },
+        { raw: 41, percentile: 98.77 },
+        { raw: 40, percentile: 98.25 },
+        { raw: 39, percentile: 97.48 },
+        { raw: 38, percentile: 96.55 },
+        { raw: 37, percentile: 95.40 },
+        { raw: 36, percentile: 94.00 },
+        { raw: 35, percentile: 92.26 },
+        { raw: 34, percentile: 90.22 },
+        { raw: 33, percentile: 87.91 },
+        { raw: 32, percentile: 85.17 },
+      ],
+    },
+  },
+
+  XAT: {
+    2026: {
+      held: "XAT 2026 Score-to-Percentile Mapping",
+      note: "Score mapping based on the provided data",
+      maxMarks: "—",
+      rows: [
+        { raw: 39.5, percentile: 99.5 },
+        { raw: 36.8, percentile: 99 },
+        { raw: 34.3, percentile: 98 },
+        { raw: 30.4, percentile: 95 },
+        { raw: 26.9, percentile: 90 },
+        { raw: 24.6, percentile: 85 },
+        { raw: 22.7, percentile: 80 },
+      ],
+    },
+
+    2025: {
+      held: "XAT 2025 Score-to-Percentile Mapping",
+      note: "Score mapping based on the provided data",
+      maxMarks: "—",
+      rows: [
+        { raw: 40.7, percentile: 99.5 },
+        { raw: 38, percentile: 99 },
+        { raw: 36.5, percentile: 98 },
+        { raw: 31, percentile: 95 },
+        { raw: 28, percentile: 90 },
+        { raw: 25.8, percentile: 85 },
+        { raw: 23, percentile: 80 },
+      ],
+    },
+
+    2024: {
+      held: "XAT 2024 Score-to-Percentile Mapping",
+      note: "Score mapping based on the provided data",
+      maxMarks: "—",
+      rows: [
+        { raw: 36.5, percentile: 99.5 },
+        { raw: 33.5, percentile: 99 },
+        { raw: 32, percentile: 98 },
+        { raw: 26, percentile: 95 },
+        { raw: 23, percentile: 90 },
+        { raw: 20.5, percentile: 85 },
+        { raw: 18.2, percentile: 80 },
+      ],
+    },
   },
 };
 
-export default function SNAPScoreHistory() {
+export default function ExamScoreHistory() {
+  const [exam, setExam] = useState("SNAP");
   const [year, setYear] = useState("2025");
 
-  const current = SNAP_DATA[year];
+  const availableYears = Object.keys(SCORE_DATA[exam]);
+
+  const current = SCORE_DATA[exam][year];
+
+  const handleExamChange = (newExam) => {
+    setExam(newExam);
+    setYear(Object.keys(SCORE_DATA[newExam])[0]);
+  };
 
   return (
     <section className="relative bg-black py-24 border-t border-white/10 overflow-hidden">
@@ -48,12 +106,38 @@ export default function SNAPScoreHistory() {
 
         </div>
 
-        {/* Year Tabs */}
+        {/* Exam Selector */}
+        <div className="flex justify-center mb-5">
+
+          <div className="bg-white/5 border border-white/10 rounded-full p-1 flex gap-1">
+
+            {Object.keys(SCORE_DATA).map((e) => (
+
+              <button
+                key={e}
+                onClick={() => handleExamChange(e)}
+                className={`px-8 py-2.5 rounded-full transition-all duration-300 text-sm font-bold
+                ${
+                  exam === e
+                    ? "bg-[#83479a] text-white shadow-lg"
+                    : "text-zinc-400 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                {e}
+              </button>
+
+            ))}
+
+          </div>
+
+        </div>
+
+        {/* Year Selector */}
         <div className="flex justify-center mb-10">
 
           <div className="bg-white/5 border border-white/10 rounded-full p-1 flex gap-1">
 
-            {Object.keys(SNAP_DATA).map((y) => (
+            {availableYears.map((y) => (
 
               <button
                 key={y}
@@ -65,7 +149,7 @@ export default function SNAPScoreHistory() {
                     : "text-zinc-400 hover:text-white hover:bg-white/5"
                 }`}
               >
-                SNAP {y}
+                {y}
               </button>
 
             ))}
@@ -85,7 +169,7 @@ export default function SNAPScoreHistory() {
               <div>
 
                 <h3 className="text-4xl font-bold text-white">
-                  SNAP {year}
+                  {exam} {year}
                 </h3>
 
                 <p className="text-zinc-500 mt-1">
@@ -103,11 +187,11 @@ export default function SNAPScoreHistory() {
               <div className="text-left md:text-right">
 
                 <p className="text-zinc-500 text-sm">
-                  Maximum Marks
+                  {exam === "SNAP" ? "Maximum Marks" : "Percentile Range"}
                 </p>
 
                 <p className="text-white text-2xl font-bold">
-                  60
+                  {exam === "SNAP" ? current.maxMarks : "80 – 99.5"}
                 </p>
 
               </div>
@@ -137,12 +221,15 @@ export default function SNAPScoreHistory() {
 
                 {current.rows.map((row) => {
 
-                  const highlight = row.raw === 34;
+                  const highlight =
+                    exam === "SNAP"
+                      ? row.raw === 34
+                      : row.percentile === 95;
 
                   return (
 
                     <tr
-                      key={row.raw}
+                      key={`${row.raw}-${row.percentile}`}
                       className={`border-t border-white/5 transition
                       ${
                         highlight
@@ -163,7 +250,10 @@ export default function SNAPScoreHistory() {
                       </td>
 
                       <td className="p-6 text-white font-bold text-xl">
-                        {row.percentile.toFixed(2)}%
+                        {row.percentile.toFixed(
+                          exam === "SNAP" ? 2 : 1
+                        ).replace(/\.0$/, "")}
+                        {exam === "SNAP" ? "%" : "%ile"}
                       </td>
 
                       <td className="p-6">
@@ -185,7 +275,9 @@ export default function SNAPScoreHistory() {
                             ? "Excellent"
                             : row.percentile >= 90
                             ? "Competitive"
-                            : "85–90 Range"}
+                            : exam === "SNAP"
+                            ? "85–90 Range"
+                            : "Good"}
                         </span>
 
                       </td>
@@ -205,11 +297,11 @@ export default function SNAPScoreHistory() {
           <div className="px-8 py-5 border-t border-white/10 flex flex-col sm:flex-row justify-between gap-2">
 
             <p className="text-zinc-500 text-xs">
-              SNAP 2025 expected score-to-percentile mapping.
+              {exam} {year} score-to-percentile mapping.
             </p>
 
             <p className="text-zinc-500 text-xs">
-              Actual percentile may vary.
+              Indicative mapping. Actual percentile may vary.
             </p>
 
           </div>
